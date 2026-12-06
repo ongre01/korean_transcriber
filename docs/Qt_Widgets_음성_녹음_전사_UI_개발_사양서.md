@@ -54,7 +54,6 @@ Whisper STT
 | `transcribe_npu.py` | 음성 파일 전사 메인 처리 |
 | `diarization.py` | 화자 분리 |
 | `download_models.py` | Whisper 및 화자 분리 모델 다운로드 |
-| `run_compare.py` | 전사 실행/비교 관련 보조 실행 |
 
 `transcribe_npu.py`에서는 다음과 같은 구조가 확인된다.
 

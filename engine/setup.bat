@@ -62,7 +62,6 @@ echo  run_fp16.bat          = NPU + FP16
 echo  run_int8_diarize.bat  = NPU ASR + NPU segmentation + CPU embedding/clustering
 echo  run_fp16_diarize.bat  = NPU ASR + NPU segmentation + CPU embedding/clustering
 echo  run_fp16_compat.bat   = NPU + FP16 with Level Zero memory workaround
-echo  run_compare.bat       = INT8 then FP16 on one selected recording
 echo ==============================================================================
 pause
 exit /b 0

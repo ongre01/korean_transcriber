@@ -477,7 +477,7 @@ footer { border-top: 1px solid var(--border); padding-top: 14px; color: var(--mu
         <div class="leaf"><span class="name">overlap_rnd/ · run_overlap_experiment.py</span> <span class="desc">— MM-DEV-018 겹침 발화 R&amp;D (앱 실행 경로 밖)</span></div>
         <div class="leaf"><span class="name">run_multimic_acceptance.py</span> <span class="desc">— MM-DEV-016 수용 검증 실행기</span></div>
         <div class="leaf"><span class="name">setup.bat · requirements.txt · download_models.py</span> <span class="desc">— .venv 생성, 패키지 설치, Whisper INT8/FP16과 화자 분리 모델 준비</span></div>
-        <div class="leaf"><span class="name">run*.bat · run_compare.py</span> <span class="desc">— 기존 <code>transcribe_npu.py</code> CLI 실행 (INT8/FP16, 화자 분리, 비교)</span></div>
+        <div class="leaf"><span class="name">run_int8*.bat · run_fp16*.bat</span> <span class="desc">— 기존 <code>transcribe_npu.py</code> CLI 실행 (INT8/FP16, 화자 분리)</span></div>
         <div class="leaf"><span class="name">hotwords.txt · initial_prompt.txt</span> <span class="desc">— 엔진 기본 문맥 파일</span></div>
         <div class="leaf"><span class="name">models/</span> <span class="desc">— <code>whisper-large-v3-turbo-int8</code>, <code>-fp16</code>, <code>diarization</code>. git에는 README.txt만 있음</span></div>
         <div class="leaf"><span class="name">tests/</span> <span class="desc">— unittest 29개 파일, <code>fixtures/backend_protocol/*.jsonl</code>(Qt 테스트와 공용)</span></div>
@@ -829,7 +829,7 @@ footer { border-top: 1px solid var(--border); padding-top: 14px; color: var(--mu
         <tr><td><code>run_overlap_experiment.py</code> + <code>overlap_rnd/</code></td><td>개발자</td><td>MM-DEV-018: 빔포밍, 음원 분리, 채널별 전사 병합을 V1 채널 선택과 비교</td></tr>
         <tr><td><code>setup.bat</code> · <code>download_models.py</code></td><td>개발자·사용자</td><td>.venv 생성, 패키지 설치, OpenVINO 장치 확인, Whisper와 화자 분리 모델 준비</td></tr>
         <tr><td><code>download_nemotron.py</code> <span class="tag new">미커밋</span></td><td>개발자·사용자</td><td>Nemotron BF16 원본(약 67.5 GB)을 고정 revision으로 내려받고 SHA-256 검증. GGUF 변환은 하지 않음</td></tr>
-        <tr><td><code>run*.bat</code> · <code>run_compare.py</code></td><td>개발자</td><td>GUI 없이 기존 <code>transcribe_npu.py</code> CLI 실행 (INT8/FP16, 화자 분리, 정밀도 비교)</td></tr>
+        <tr><td><code>run_int8*.bat</code> · <code>run_fp16*.bat</code></td><td>개발자</td><td>GUI 없이 기존 <code>transcribe_npu.py</code> CLI 실행 (INT8/FP16, 화자 분리)</td></tr>
       </tbody>
     </table>
   </div>

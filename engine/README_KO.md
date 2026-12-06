@@ -115,12 +115,12 @@ run_fp16_diarize.bat
   Speaker segmentation uses NPU by default; embedding/clustering use CPU.
   Output: recording_fp16_diarized.txt / recording_fp16_diarized.srt
 
-run_compare.bat
-  Select a file once. INT8 runs first, then FP16.
-
 run_fp16_compat.bat
   Same FP16/NPU mode, but sets DISABLE_OPENVINO_GENAI_NPU_L0=1.
   Use only if normal FP16 reports an NPU memory or Level Zero error.
+
+INT8/FP16 결과를 비교하려면 같은 파일을 run_int8.bat와 run_fp16.bat로 각각
+실행한다. 기본 INT8 실행은 run_int8.bat를 사용한다.
 
 Speaker count
 -------------
