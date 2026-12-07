@@ -93,12 +93,6 @@ def merge_speech_regions(regions: Iterable[SpeechRegion]) -> list[SpeechRegion]:
     return merged
 
 
-def _merge_regions(regions: list[SpeechRegion]) -> list[SpeechRegion]:
-    """Backward-compatible private alias used by the original detector."""
-
-    return merge_speech_regions(regions)
-
-
 def _valid_intervals(valid_mask: np.ndarray) -> list[tuple[int, int]]:
     if valid_mask.size == 0:
         return []
@@ -175,7 +169,7 @@ def _detect_interval(
         if region.sample_count >= min_speech_samples
     ]
     padding_samples = int(round(padding_duration * sample_rate))
-    return _merge_regions(
+    return merge_speech_regions(
         [
             SpeechRegion(
                 max(interval_start, region.start_sample - padding_samples),
@@ -257,7 +251,7 @@ def detect_speech_regions(
                 hop_duration=hop_duration,
             )
         )
-    return _merge_regions(regions)
+    return merge_speech_regions(regions)
 
 
 __all__ = [

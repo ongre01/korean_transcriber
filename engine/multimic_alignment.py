@@ -81,11 +81,6 @@ def _strict_payload_text(payload: dict[str, object]) -> str:
     )
 
 
-def _write_payload(stream: TextIO, payload: dict[str, object]) -> None:
-    stream.write(_strict_payload_text(payload) + "\n")
-    stream.flush()
-
-
 def _write_diagnostic(stream: TextIO, exc: BaseException) -> None:
     traceback.print_exception(type(exc), exc, exc.__traceback__, file=stream)
     stream.flush()
