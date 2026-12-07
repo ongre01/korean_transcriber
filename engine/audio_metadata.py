@@ -262,6 +262,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _configure_standard_streams() -> None:
+    # Same as manifest_command.configure_standard_streams, but kept local: the
+    # GUI embeds this file as a Qt resource and may run it from a cache folder
+    # where no other engine module exists, so it must stay self-contained.
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:

@@ -16,74 +16,41 @@ per-input failure fields.
 from __future__ import annotations
 
 import argparse
-from contextlib import redirect_stdout
-import importlib
-import json
 from pathlib import Path
-import sys
-import traceback
 from typing import Callable, TextIO
 
+from manifest_command import (
+    RESPONSE_VERSION,
+    CommandSpec,
+    ContractError,
+    build_manifest_parser,
+    configure_standard_streams,
+    manifest_sources,
+    run_manifest_command,
+)
 
-RESPONSE_VERSION = 1
 
-
-class AlignmentContractError(ValueError):
+class AlignmentContractError(ContractError):
     """A caller-controlled request or API-contract error."""
 
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
 
-
-class AlignmentArgumentParser(argparse.ArgumentParser):
-    """Return parser failures through the JSON response contract."""
-
-    def error(self, message: str) -> None:
-        raise AlignmentContractError("invalid_arguments", message)
-
-    def exit(self, status: int = 0, message: str | None = None) -> None:
-        detail = message.strip() if message else "help requested"
-        raise AlignmentContractError("invalid_arguments", detail)
+COMMAND = CommandSpec(
+    error_type=AlignmentContractError,
+    description="Analyze multi-microphone time alignment for the Qt frontend",
+    diagnostic_prefix="Alignment contract error",
+    fallback_contract_code="alignment_contract_error",
+    cancelled_message="Multi-audio alignment was cancelled.",
+    failure_code="alignment_failed",
+    failure_message="Multi-audio alignment failed.",
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = AlignmentArgumentParser(
-        description="Analyze multi-microphone time alignment for the Qt frontend",
-        add_help=False,
-    )
-    parser.add_argument("--multi-input-manifest", required=True, metavar="JSON_PATH")
-    return parser
+    return build_manifest_parser(COMMAND)
 
 
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     return build_parser().parse_args(argv)
-
-
-def _default_manifest_loader(manifest_path: str | Path) -> dict[str, object]:
-    bridge = importlib.import_module("backend_bridge")
-    try:
-        return bridge.load_multi_input_manifest(manifest_path)
-    except bridge.BridgeArgumentError as exc:
-        raise AlignmentContractError("invalid_manifest", str(exc)) from exc
-
-
-def _default_multimic_module():
-    return importlib.import_module("multimic")
-
-
-def _strict_payload_text(payload: dict[str, object]) -> str:
-    return json.dumps(
-        payload,
-        ensure_ascii=False,
-        allow_nan=False,
-        separators=(",", ":"),
-    )
-
-
-def _write_diagnostic(stream: TextIO, exc: BaseException) -> None:
-    traceback.print_exception(type(exc), exc, exc.__traceback__, file=stream)
-    stream.flush()
 
 
 def _warning_payloads(warnings: object) -> list[dict[str, object]]:
@@ -163,34 +130,7 @@ def _analyze_manifest(
             "The normalized manifest inputs must be an array.",
         )
 
-    paths: list[str] = []
-    sources: list[dict[str, object]] = []
-    for input_index, item in enumerate(manifest_inputs):
-        if not isinstance(item, dict):
-            raise AlignmentContractError(
-                "invalid_manifest",
-                f"The normalized manifest input {input_index} must be an object.",
-            )
-        path = item.get("path")
-        label = item.get("label")
-        if not isinstance(path, str) or not path:
-            raise AlignmentContractError(
-                "invalid_manifest",
-                f"The normalized manifest input {input_index} has no path.",
-            )
-        if not isinstance(label, str) or not label:
-            raise AlignmentContractError(
-                "invalid_manifest",
-                f"The normalized manifest input {input_index} has no label.",
-            )
-        paths.append(path)
-        sources.append(
-            {
-                "input_index": input_index,
-                "path": path,
-                "label": label,
-            }
-        )
+    paths, sources = manifest_sources(manifest_inputs, AlignmentContractError)
 
     try:
         prepared = multimic_module.prepare_multi_audio_inputs(paths)
@@ -236,43 +176,6 @@ def _analyze_manifest(
     )
 
 
-def _contract_error_payload(exc: AlignmentContractError) -> dict[str, object]:
-    return {
-        "version": RESPONSE_VERSION,
-        "ok": False,
-        "kind": "contract",
-        "code": exc.code,
-        "message": str(exc),
-        "errors": [],
-        "warnings": [],
-    }
-
-
-def _dependency_error_payload(exc: ModuleNotFoundError) -> dict[str, object]:
-    module_name = exc.name or "unknown"
-    return {
-        "version": RESPONSE_VERSION,
-        "ok": False,
-        "kind": "dependency",
-        "code": "dependency_missing",
-        "message": f"Required Python module is not installed: {module_name}.",
-        "errors": [],
-        "warnings": [],
-    }
-
-
-def _unexpected_error_payload() -> dict[str, object]:
-    return {
-        "version": RESPONSE_VERSION,
-        "ok": False,
-        "kind": "unexpected",
-        "code": "alignment_failed",
-        "message": "Multi-audio alignment failed.",
-        "errors": [],
-        "warnings": [],
-    }
-
-
 def main(
     argv: list[str] | None = None,
     *,
@@ -283,78 +186,17 @@ def main(
 ) -> int:
     """Run one alignment request and emit exactly one JSON response object."""
 
-    output = stdout if stdout is not None else sys.stdout
-    diagnostic = stderr if stderr is not None else sys.stderr
-    exit_code = 1
-
-    try:
-        args = parse_arguments(argv)
-        with redirect_stdout(diagnostic):
-            loader = manifest_loader or _default_manifest_loader
-            manifest = loader(args.multi_input_manifest)
-            if not isinstance(manifest, dict):
-                raise AlignmentContractError(
-                    "invalid_manifest",
-                    "The normalized manifest must be an object.",
-                )
-            engine = multimic_module or _default_multimic_module()
-            payload, exit_code = _analyze_manifest(manifest, engine)
-    except AlignmentContractError as exc:
-        diagnostic.write(f"Alignment contract error: {exc}\n")
-        diagnostic.flush()
-        payload = _contract_error_payload(exc)
-        exit_code = 2
-    except ModuleNotFoundError as exc:
-        _write_diagnostic(diagnostic, exc)
-        payload = _dependency_error_payload(exc)
-        exit_code = 1
-    except (TypeError, ValueError) as exc:
-        _write_diagnostic(diagnostic, exc)
-        payload = _contract_error_payload(
-            AlignmentContractError("alignment_contract_error", str(exc))
-        )
-        exit_code = 2
-    except KeyboardInterrupt:
-        payload = {
-            "version": RESPONSE_VERSION,
-            "ok": False,
-            "kind": "cancelled",
-            "code": "cancelled",
-            "message": "Multi-audio alignment was cancelled.",
-            "errors": [],
-            "warnings": [],
-        }
-        exit_code = 130
-    except Exception as exc:
-        _write_diagnostic(diagnostic, exc)
-        payload = _unexpected_error_payload()
-        exit_code = 1
-
-    try:
-        serialized = _strict_payload_text(payload)
-    except Exception as exc:
-        _write_diagnostic(diagnostic, exc)
-        payload = _unexpected_error_payload()
-        serialized = _strict_payload_text(payload)
-        exit_code = 1
-
-    output.write(serialized + "\n")
-    output.flush()
-    return exit_code
-
-
-def _configure_standard_streams() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is not None:
-            reconfigure(
-                encoding="utf-8",
-                errors="strict",
-                newline="\n",
-                write_through=True,
-            )
+    return run_manifest_command(
+        COMMAND,
+        _analyze_manifest,
+        argv,
+        stdout=stdout,
+        stderr=stderr,
+        multimic_module=multimic_module,
+        manifest_loader=manifest_loader,
+    )
 
 
 if __name__ == "__main__":
-    _configure_standard_streams()
+    configure_standard_streams()
     raise SystemExit(main())

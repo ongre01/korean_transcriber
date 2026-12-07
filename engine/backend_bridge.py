@@ -22,6 +22,7 @@ import traceback
 from typing import TYPE_CHECKING, Callable, Iterable, Iterator, Mapping, TextIO
 
 from backend_protocol import EventStreamValidator, parse_event_line
+from manifest_command import configure_standard_streams as _configure_standard_streams
 from result_staging import ResultStaging, discard_active_staging
 
 if TYPE_CHECKING:
@@ -1657,13 +1658,6 @@ def main(
         _write_diagnostic(diagnostic, exc)
         return exit_code
     return _finish_stream(writer, exit_code)
-
-
-def _configure_standard_streams() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is not None:
-            reconfigure(encoding="utf-8", errors="strict", newline="\n", write_through=True)
 
 
 def _isolate_protocol_stdout() -> TextIO:
