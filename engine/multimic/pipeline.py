@@ -28,6 +28,7 @@ import wave
 
 import numpy as np
 
+from ._validation import finite_number as _finite_setting
 from .align import (
     AlignmentConfig,
     InputAlignment,
@@ -976,15 +977,6 @@ def apply_manual_alignment_offsets(
             )
         )
     return replace(alignment, inputs=tuple(results))
-
-
-def _finite_setting(name: str, value: object) -> float:
-    if isinstance(value, bool) or not isinstance(value, Real):
-        raise ValueError(f"{name} must be a finite number")
-    result = float(value)
-    if not math.isfinite(result):
-        raise ValueError(f"{name} must be a finite number")
-    return result
 
 
 def _setting_samples(seconds: float) -> int:

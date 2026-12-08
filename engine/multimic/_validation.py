@@ -7,11 +7,25 @@ because callers and tests match those messages.
 
 from __future__ import annotations
 
+import math
+from numbers import Real
 import operator
 from typing import TYPE_CHECKING, Iterable
 
 if TYPE_CHECKING:
     from vad import SpeechRegion
+
+
+def finite_number(name: str, value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise ValueError(f"{name} must be a finite number")
+    try:
+        result = float(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a finite number") from exc
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be a finite number")
+    return result
 
 
 def index(name: str, value: object) -> int:

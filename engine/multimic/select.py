@@ -12,9 +12,9 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 import math
-from numbers import Real
 from typing import Iterable, Sequence
 
+from ._validation import finite_number as _finite_number
 from ._validation import index as _sample_index
 from ._validation import overlap_samples as _overlap_samples
 from .quality import (
@@ -79,15 +79,6 @@ SELECTION_REASON_DESCRIPTIONS = {
     ),
     "best_quality": "This input has the highest quality score.",
 }
-
-
-def _finite_number(name: str, value: object) -> float:
-    if isinstance(value, bool) or not isinstance(value, Real):
-        raise ValueError(f"{name} must be a finite number")
-    result = float(value)
-    if not math.isfinite(result):
-        raise ValueError(f"{name} must be a finite number")
-    return result
 
 
 def _unit_interval(name: str, value: object) -> float:

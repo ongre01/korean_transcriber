@@ -18,11 +18,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from numbers import Real
 from typing import Iterable, Sequence
 
 import numpy as np
 
+from ._validation import finite_number as _finite_real
 from ._validation import index as _index
 from ._validation import overlap_samples as _overlap_samples
 from ._validation import require_integer_at_least as _require_integer_at_least
@@ -913,18 +913,6 @@ class ChannelQualityReport:
             "inputs": [item.to_dict() for item in self.inputs],
             "windows": [window.to_dict() for window in self.windows],
         }
-
-
-def _finite_real(name: str, value: object) -> float:
-    if isinstance(value, bool) or not isinstance(value, Real):
-        raise ValueError(f"{name} must be a finite number")
-    try:
-        result = float(value)
-    except (OverflowError, TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a finite number") from exc
-    if not math.isfinite(result):
-        raise ValueError(f"{name} must be a finite number")
-    return result
 
 
 def _require_positive(name: str, value: object) -> float:
