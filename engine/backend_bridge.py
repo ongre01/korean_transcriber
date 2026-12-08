@@ -142,6 +142,12 @@ class EventWriter:
     def state(self, value: str) -> None:
         self.emit("state", value=value)
 
+    def stage(self, value: str) -> None:
+        """Enter a stage whose progress is not known yet."""
+
+        self.state(value)
+        self.progress(None)
+
     def warning(self, message: str) -> None:
         self.emit("warning", message=message)
 
@@ -981,8 +987,7 @@ def _transcribe_whisper(
         # Keep runtime dependencies inside main's protocol error boundary.
         from vad import detect_speech_regions
 
-        writer.state("detecting_speech")
-        writer.progress(None)
+        writer.stage("detecting_speech")
         speech_regions = _call(
             "Speech detection failed",
             lambda: detect_speech_regions(
@@ -1002,8 +1007,7 @@ def _transcribe_whisper(
     pipe = None
     config = None
     if speech_regions is None or speech_regions:
-        writer.state("loading_model")
-        writer.progress(None)
+        writer.stage("loading_model")
         pipe = _call(
             "Whisper model could not be loaded",
             lambda: engine.load_whisper_pipeline(
@@ -1077,8 +1081,7 @@ def _transcribe_whisper(
         del config
         gc.collect()
 
-        writer.state("diarization")
-        writer.progress(None)
+        writer.stage("diarization")
 
         def perform_diarization():
             function = diarize_function or _load_diarize_function()
@@ -1139,8 +1142,7 @@ def _transcribe_nemotron(
             )
         writer.warning(message)
 
-    writer.state("loading_model")
-    writer.progress(None)
+    writer.stage("loading_model")
     writer.state("transcribing")
     if chunk_count > 1:
         writer.progress(0)
@@ -1276,8 +1278,7 @@ def _transcribe_and_save(
             text=text,
         )
 
-    writer.state("saving_result")
-    writer.progress(None)
+    writer.stage("saving_result")
 
     def save_result():
         paths = engine.save_outputs(
@@ -1322,8 +1323,7 @@ def _run_single_input(
     *,
     diarize_function: Callable | None = None,
 ) -> int:
-    writer.state("preparing")
-    writer.progress(None)
+    writer.stage("preparing")
 
     input_path = Path(args.input).expanduser().resolve()
     if not input_path.is_file():
@@ -1336,8 +1336,7 @@ def _run_single_input(
         default_output_dir=input_path.parent,
     )
 
-    writer.state("decoding_audio")
-    writer.progress(None)
+    writer.stage("decoding_audio")
     audio = _call(
         "Audio decoding failed",
         lambda: engine.decode_audio_16k_mono(input_path),
@@ -1425,8 +1424,7 @@ def _run_multi_audio_preprocessing(
     def report_stage(stage: str) -> None:
         nonlocal current_stage
         current_stage = stage
-        writer.state(stage)
-        writer.progress(None)
+        writer.stage(stage)
 
     try:
         return multimic.run_multi_audio_preprocessing(
@@ -1486,8 +1484,7 @@ def _run_multi_input(
     diarize_function: Callable | None = None,
     multimic_module=None,
 ) -> int:
-    writer.state("preparing")
-    writer.progress(None)
+    writer.stage("preparing")
 
     manifest = args.multi_input_manifest_data
     reference_path = Path(manifest["inputs"][manifest["reference_index"]]["path"])
