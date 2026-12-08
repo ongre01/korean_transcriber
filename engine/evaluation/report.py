@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Mapping
 
 from .reference import ReferenceError, load_reference
-from .runner import write_json, file_sha256, load_run
+from .provenance import file_sha256, write_json
+from .runner import load_run
 from .scoring import (
     calibrate_quality_weights,
     compare_conditions,

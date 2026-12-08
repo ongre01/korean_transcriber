@@ -17,7 +17,6 @@ still charged to every method that needs it.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timezone
 import hashlib
 import json
 import platform
@@ -31,7 +30,7 @@ import numpy as np
 
 from evaluation.dataset import EvaluationDataset
 from evaluation.metrics import character_tokens, edit_distance
-from evaluation.runner import _git_state, _package_versions, file_sha256, write_json
+from evaluation.provenance import file_sha256, git_state, package_versions, utc_now, write_json
 
 from . import cases as case_module
 from .cases import Candidate, CaseSpec, PoolUtterance
@@ -178,10 +177,6 @@ class SpeakerEmbedder:
         stream.input_finished()
         values = np.asarray(self._extractor.compute(stream), dtype=np.float64)
         return tuple(float(value) for value in values / max(np.linalg.norm(values), 1e-12))
-
-
-def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 def _sample_range(start: float, end: float) -> slice:
@@ -378,8 +373,8 @@ def _environment(settings: Mapping[str, object], separators: Sequence[OnnxSepara
         "processor": platform.processor(),
         "python": sys.executable,
         "python_version": platform.python_version(),
-        "packages": _package_versions(),
-        "git": _git_state(),
+        "packages": package_versions(),
+        "git": git_state(),
         "device": config.device,
         "model_dir": str(settings["model_dir"]),
         "separation_models": [
@@ -467,7 +462,7 @@ def run_experiment(
     from multimic.pipeline import plan_multi_audio_selection
 
     output_dir.mkdir(parents=True, exist_ok=False)
-    started_at = _utc_now()
+    started_at = utc_now()
     rng = random.Random(config.seed)
     settings = dataset.settings
 
@@ -576,7 +571,7 @@ def run_experiment(
         "schema_version": SCHEMA_VERSION,
         "ticket": "MM-DEV-018",
         "started_at_utc": started_at,
-        "finished_at_utc": _utc_now(),
+        "finished_at_utc": utc_now(),
         "config": config.to_dict(),
         "dataset": {
             "dataset_file": str(dataset.path) if dataset.path else None,

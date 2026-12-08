@@ -11,9 +11,7 @@ line, which gives per-stage processing times without instrumenting the engine.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from hashlib import sha256
-import importlib.metadata
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -24,6 +22,7 @@ import time
 from typing import Callable
 
 from .dataset import ENGINE_DIR, EvaluationDataset
+from .provenance import file_sha256, git_state, package_versions, utc_now, write_json
 
 
 RUN_SCHEMA_VERSION = 1
@@ -33,7 +32,6 @@ CONDITION_FILE_NAME = "condition.json"
 MANIFEST_FILE_NAME = "multi_input_manifest.json"
 MULTI_CONDITION = "multi"
 TERMINAL_EVENTS = frozenset({"completed", "error"})
-PACKAGES = ("numpy", "openvino", "openvino-genai", "openvino-tokenizers", "sherpa-onnx", "av")
 
 
 @dataclass(frozen=True)
@@ -96,23 +94,6 @@ def condition_command(
     ]
 
 
-def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def write_json(path: Path, payload: object) -> None:
-    text = json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=2)
-    path.write_text(text + "\n", encoding="utf-8")
-
-
-def file_sha256(path: Path, chunk_size: int = 1 << 20) -> str:
-    digest = sha256()
-    with path.open("rb") as stream:
-        while chunk := stream.read(chunk_size):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _stage_durations(timeline: list[tuple[float, dict[str, object]]]) -> list[dict[str, object]]:
     """Duration of every ``state`` until the next state or the terminal event."""
 
@@ -152,7 +133,7 @@ def run_condition(
     directory.mkdir(parents=True, exist_ok=True)
     timeline: list[tuple[float, dict[str, object]]] = []
     protocol_errors: list[str] = []
-    started_at = _utc_now()
+    started_at = utc_now()
     started = clock()
     with (
         (directory / "stderr.log").open("wb") as stderr_file,
@@ -235,39 +216,6 @@ def run_condition(
     return record
 
 
-def _package_versions() -> dict[str, str | None]:
-    versions: dict[str, str | None] = {}
-    for name in PACKAGES:
-        try:
-            versions[name] = importlib.metadata.version(name)
-        except importlib.metadata.PackageNotFoundError:
-            versions[name] = None
-    return versions
-
-
-def _git_state() -> dict[str, object]:
-    def git(*arguments: str) -> str | None:
-        try:
-            result = subprocess.run(
-                ["git", *arguments],
-                cwd=str(ENGINE_DIR),
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
-        return result.stdout.strip() if result.returncode == 0 else None
-
-    status = git("status", "--porcelain", "--untracked-files=no")
-    return {
-        "commit": git("rev-parse", "HEAD"),
-        "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-        "tracked_changes": None if status is None else bool(status),
-    }
-
-
 def _model_files(model_dir: Path) -> list[dict[str, object]]:
     if not model_dir.is_dir():
         return []
@@ -290,8 +238,8 @@ def describe_environment(dataset: EvaluationDataset, python: str) -> dict[str, o
         "runner_python": sys.executable,
         "bridge_python": python,
         "python_version": platform.python_version(),
-        "packages": _package_versions(),
-        "git": _git_state(),
+        "packages": package_versions(),
+        "git": git_state(),
         "model_dir": settings["model_dir"],
         "model_files": _model_files(Path(str(settings["model_dir"]))),
         "hotwords_sha256": _optional_sha256(Path(str(settings["hotwords_file"]))),
@@ -361,7 +309,7 @@ def run_evaluation(
         "schema_version": RUN_SCHEMA_VERSION,
         "ticket": "MM-DEV-017",
         "run_id": run_id,
-        "created_at_utc": _utc_now(),
+        "created_at_utc": utc_now(),
         "dataset": dataset.to_dict(),
         "environment": environment if environment is not None else describe_environment(dataset, python),
         "inputs": inputs if inputs is not None else describe_inputs(dataset),

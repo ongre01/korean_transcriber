@@ -25,7 +25,7 @@ if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
 from evaluation.dataset import DatasetError, load_dataset  # noqa: E402
-from evaluation.runner import write_json  # noqa: E402
+from evaluation.provenance import write_json  # noqa: E402
 from overlap_rnd.experiment import RESULTS_FILE_NAME, ExperimentConfig  # noqa: E402
 
 
