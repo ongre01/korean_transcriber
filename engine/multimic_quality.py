@@ -32,8 +32,11 @@ from manifest_command import (
     build_manifest_parser,
     configure_standard_streams,
     default_multimic_module,
+    is_preparation_error,
     manifest_sources,
+    preparation_error_payload,
     run_manifest_command,
+    serialized_items,
 )
 
 
@@ -97,50 +100,16 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     return build_parser().parse_args(argv)
 
 
+_INVALID_RESULT_CODE = "invalid_analysis_result"
+
+
 def _serialized(values: object, description: str) -> list[dict[str, object]]:
-    try:
-        items = tuple(values)  # type: ignore[arg-type]
-    except TypeError as exc:
-        raise QualityContractError(
-            "invalid_analysis_result",
-            f"{description} must be iterable.",
-        ) from exc
-
-    result: list[dict[str, object]] = []
-    for item in items:
-        to_dict = getattr(item, "to_dict", None)
-        if not callable(to_dict):
-            raise QualityContractError(
-                "invalid_analysis_result",
-                f"{description} did not provide to_dict().",
-            )
-        payload = to_dict()
-        if not isinstance(payload, dict):
-            raise QualityContractError(
-                "invalid_analysis_result",
-                f"{description} did not serialize to an object.",
-            )
-        result.append(payload)
-    return result
-
-
-def _preparation_error_payload(exc: BaseException) -> dict[str, object]:
-    detail = str(exc).strip()
-    return {
-        "version": RESPONSE_VERSION,
-        "ok": False,
-        "kind": "preparation",
-        "code": "preparation_failed",
-        "message": detail or "Multi-audio input preparation failed.",
-        "errors": _serialized(
-            getattr(exc, "failures", ()),
-            "A preparation failure",
-        ),
-        "warnings": _serialized(
-            getattr(exc, "warnings", ()),
-            "A preparation warning",
-        ),
-    }
+    return serialized_items(
+        values,
+        description,
+        QualityContractError,
+        _INVALID_RESULT_CODE,
+    )
 
 
 def _unresolved_alignment_payload(alignment) -> dict[str, object]:
@@ -416,16 +385,15 @@ def _analyze_manifest(
     except UnresolvedAlignmentError as exc:
         return _unresolved_alignment_payload(exc.alignment), 1
     except Exception as exc:
-        preparation_error_type = getattr(
-            multimic_module,
-            "MultiAudioPreparationError",
-            None,
-        )
-        if isinstance(preparation_error_type, type) and isinstance(
-            exc,
-            preparation_error_type,
-        ):
-            return _preparation_error_payload(exc), 1
+        if is_preparation_error(exc, multimic_module):
+            return (
+                preparation_error_payload(
+                    exc,
+                    QualityContractError,
+                    _INVALID_RESULT_CODE,
+                ),
+                1,
+            )
         raise
 
     return (

@@ -4,8 +4,9 @@
 for a normalized multi-input manifest with exactly one strict JSON object on
 stdout.  Diagnostic output and tracebacks go to stderr.  This module holds the
 parts of that contract the two commands share: the request parser, manifest
-loading, the error payloads and the ``main()`` control flow.  What each
-command analyzes and how it serializes the result stays in its own module.
+loading, the checked ``to_dict()`` serialization of engine results, the error
+payloads and the ``main()`` control flow.  What each command analyzes and how
+it shapes the result stays in its own module.
 """
 
 from __future__ import annotations
@@ -137,6 +138,85 @@ def manifest_sources(
             }
         )
     return paths, sources
+
+
+def serialized_item(
+    value: object,
+    description: str,
+    error_type: type[ContractError],
+    code: str,
+) -> dict[str, object]:
+    """``value.to_dict()``, or a contract error when that is not an object."""
+
+    to_dict = getattr(value, "to_dict", None)
+    if not callable(to_dict):
+        raise error_type(code, f"{description} did not provide to_dict().")
+    payload = to_dict()
+    if not isinstance(payload, dict):
+        raise error_type(code, f"{description} did not serialize to an object.")
+    return payload
+
+
+def serialized_items(
+    values: object,
+    description: str,
+    error_type: type[ContractError],
+    code: str,
+) -> list[dict[str, object]]:
+    """:func:`serialized_item` of every item of an iterable engine result."""
+
+    try:
+        items = tuple(values)  # type: ignore[arg-type]
+    except TypeError as exc:
+        raise error_type(code, f"{description} must be iterable.") from exc
+    return [serialized_item(item, description, error_type, code) for item in items]
+
+
+def is_preparation_error(exc: BaseException, multimic_module) -> bool:
+    """Whether ``exc`` is the engine's expected input-preparation failure."""
+
+    preparation_error_type = getattr(
+        multimic_module,
+        "MultiAudioPreparationError",
+        None,
+    )
+    return isinstance(preparation_error_type, type) and isinstance(
+        exc,
+        preparation_error_type,
+    )
+
+
+def preparation_error_payload(
+    exc: BaseException,
+    error_type: type[ContractError],
+    code: str,
+) -> dict[str, object]:
+    """Response for inputs that could not be prepared, with their failures.
+
+    ``code`` is the contract error code used when the engine's failures or
+    warnings cannot be serialized.
+    """
+
+    detail = str(exc).strip()
+    return {
+        "version": RESPONSE_VERSION,
+        "ok": False,
+        "kind": "preparation",
+        "code": "preparation_failed",
+        "message": detail or "Multi-audio input preparation failed.",
+        "errors": serialized_items(
+            getattr(exc, "failures", ()),
+            "A preparation failure",
+            error_type,
+            code,
+        ),
+        "warnings": serialized_items(
+            getattr(exc, "warnings", ()),
+            "A preparation warning",
+            error_type,
+            code,
+        ),
+    }
 
 
 def error_payload(kind: str, code: str, message: str) -> dict[str, object]:

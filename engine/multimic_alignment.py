@@ -25,8 +25,12 @@ from manifest_command import (
     ContractError,
     build_manifest_parser,
     configure_standard_streams,
+    is_preparation_error,
     manifest_sources,
+    preparation_error_payload,
     run_manifest_command,
+    serialized_item,
+    serialized_items,
 )
 
 
@@ -53,64 +57,6 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     return build_parser().parse_args(argv)
 
 
-def _warning_payloads(warnings: object) -> list[dict[str, object]]:
-    try:
-        values = tuple(warnings)  # type: ignore[arg-type]
-    except TypeError as exc:
-        raise AlignmentContractError(
-            "invalid_preparation_result",
-            "Prepared multi-audio warnings must be iterable.",
-        ) from exc
-
-    result: list[dict[str, object]] = []
-    for warning in values:
-        to_dict = getattr(warning, "to_dict", None)
-        if not callable(to_dict):
-            raise AlignmentContractError(
-                "invalid_preparation_result",
-                "A preparation warning did not provide to_dict().",
-            )
-        payload = to_dict()
-        if not isinstance(payload, dict):
-            raise AlignmentContractError(
-                "invalid_preparation_result",
-                "A preparation warning did not serialize to an object.",
-            )
-        result.append(payload)
-    return result
-
-
-def _preparation_error_payload(exc: BaseException) -> dict[str, object]:
-    failures = getattr(exc, "failures", ())
-    warnings = getattr(exc, "warnings", ())
-    error_payloads: list[dict[str, object]] = []
-    for failure in failures:
-        to_dict = getattr(failure, "to_dict", None)
-        if not callable(to_dict):
-            raise AlignmentContractError(
-                "invalid_preparation_error",
-                "A preparation failure did not provide to_dict().",
-            )
-        payload = to_dict()
-        if not isinstance(payload, dict):
-            raise AlignmentContractError(
-                "invalid_preparation_error",
-                "A preparation failure did not serialize to an object.",
-            )
-        error_payloads.append(payload)
-
-    detail = str(exc).strip()
-    return {
-        "version": RESPONSE_VERSION,
-        "ok": False,
-        "kind": "preparation",
-        "code": "preparation_failed",
-        "message": detail or "Multi-audio input preparation failed.",
-        "errors": error_payloads,
-        "warnings": _warning_payloads(warnings),
-    }
-
-
 def _analyze_manifest(
     manifest: dict[str, object],
     multimic_module,
@@ -135,40 +81,38 @@ def _analyze_manifest(
     try:
         prepared = multimic_module.prepare_multi_audio_inputs(paths)
     except Exception as exc:
-        preparation_error_type = getattr(
-            multimic_module,
-            "MultiAudioPreparationError",
-            None,
-        )
-        if isinstance(preparation_error_type, type) and isinstance(
-            exc,
-            preparation_error_type,
-        ):
-            return _preparation_error_payload(exc), 1
+        if is_preparation_error(exc, multimic_module):
+            return (
+                preparation_error_payload(
+                    exc,
+                    AlignmentContractError,
+                    "invalid_preparation_result",
+                ),
+                1,
+            )
         raise
 
     report = multimic_module.align_prepared_inputs(
         prepared,
         reference_index=reference_index,
     )
-    to_dict = getattr(report, "to_dict", None)
-    if not callable(to_dict):
-        raise AlignmentContractError(
-            "invalid_alignment_result",
-            "The multi-audio alignment result did not provide to_dict().",
-        )
-    alignment_payload = to_dict()
-    if not isinstance(alignment_payload, dict):
-        raise AlignmentContractError(
-            "invalid_alignment_result",
-            "The multi-audio alignment result did not serialize to an object.",
-        )
+    alignment_payload = serialized_item(
+        report,
+        "The multi-audio alignment result",
+        AlignmentContractError,
+        "invalid_alignment_result",
+    )
 
     return (
         {
             "version": RESPONSE_VERSION,
             "ok": True,
-            "warnings": _warning_payloads(getattr(prepared, "warnings", ())),
+            "warnings": serialized_items(
+                getattr(prepared, "warnings", ()),
+                "A preparation warning",
+                AlignmentContractError,
+                "invalid_preparation_result",
+            ),
             "sources": sources,
             "alignment": alignment_payload,
         },
