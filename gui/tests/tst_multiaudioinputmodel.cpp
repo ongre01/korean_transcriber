@@ -25,6 +25,15 @@ bool markReady(MultiAudioInputModel &model, const QString &path,
     return model.setInspectionStarted(path)
         && model.setInspectionSucceeded(path, durationMilliseconds);
 }
+
+// An automatic offset-only result without drift.
+bool markAligned(MultiAudioInputModel &model, const QString &path,
+                 qint64 offsetMilliseconds, double confidence)
+{
+    return model.applyAlignmentResult(
+        path, MultiAudioInput::AlignmentStatus::Aligned,
+        true, offsetMilliseconds, confidence, false, 0.0);
+}
 } // namespace
 
 class MultiAudioInputModelTests : public QObject
@@ -334,8 +343,7 @@ void MultiAudioInputModelTests::alignmentLifecycleExposesDiagnostics()
     model.cancelAlignmentAnalysis();
     QCOMPARE(model.inputAt(1).alignmentStatus,
              MultiAudioInput::AlignmentStatus::NotAnalyzed);
-    QVERIFY(model.setAlignmentResult(second, 42, 0.75,
-                                     QStringLiteral("legacy API")));
+    QVERIFY(markAligned(model, second, 42, 0.75));
     QCOMPARE(model.inputAt(1).alignmentStatus,
              MultiAudioInput::AlignmentStatus::Aligned);
     QVERIFY(!model.inputAt(1).hasDrift);
@@ -450,8 +458,8 @@ void MultiAudioInputModelTests::referenceChangeInvalidatesButRestorePreservesRes
         QVERIFY(markReady(model, path));
     }
     QVERIFY(model.startAlignmentAnalysis());
-    QVERIFY(model.setAlignmentResult(second, 100, 0.9));
-    QVERIFY(model.setAlignmentResult(third, 200, 0.8));
+    QVERIFY(markAligned(model, second, 100, 0.9));
+    QVERIFY(markAligned(model, third, 200, 0.8));
     QVERIFY(model.isAlignmentResolved());
 
     model.setReferenceRow(1);
@@ -470,7 +478,7 @@ void MultiAudioInputModelTests::referenceChangeInvalidatesButRestorePreservesRes
         false, 0, 0.4, false, 0.0,
         QStringLiteral("manual review required")));
     QVERIFY(model.setManualAlignmentOffset(first, -125));
-    QVERIFY(model.setAlignmentResult(third, 250, 0.85));
+    QVERIFY(markAligned(model, third, 250, 0.85));
     QVERIFY(model.isAlignmentResolved());
     const QVector<MultiAudioInput> saved = model.inputs();
 
@@ -584,8 +592,8 @@ void MultiAudioInputModelTests::inspectionRestartClearsRelevantAlignment()
         QVERIFY(markReady(model, path));
     }
     QVERIFY(model.startAlignmentAnalysis());
-    QVERIFY(model.setAlignmentResult(second, 100, 0.9));
-    QVERIFY(model.setAlignmentResult(third, 200, 0.8));
+    QVERIFY(markAligned(model, second, 100, 0.9));
+    QVERIFY(markAligned(model, third, 200, 0.8));
     QVERIFY(model.isAlignmentResolved());
 
     QVERIFY(model.setInspectionStarted(second));
@@ -595,7 +603,7 @@ void MultiAudioInputModelTests::inspectionRestartClearsRelevantAlignment()
              MultiAudioInput::AlignmentStatus::Aligned);
     QVERIFY(!model.isAlignmentResolved());
     QVERIFY(model.setInspectionSucceeded(second, 1500));
-    QVERIFY(model.setAlignmentResult(second, 110, 0.91));
+    QVERIFY(markAligned(model, second, 110, 0.91));
     QVERIFY(model.isAlignmentResolved());
 
     QVERIFY(model.setInspectionStarted(first));

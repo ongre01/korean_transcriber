@@ -831,21 +831,6 @@ bool MultiAudioInputModel::setInspectionFailed(const QString &path,
     return true;
 }
 
-bool MultiAudioInputModel::setAlignmentResult(const QString &path,
-                                              qint64 offsetMilliseconds,
-                                              double confidence,
-                                              const QString &detail)
-{
-    return applyAlignmentResult(path,
-                                MultiAudioInput::AlignmentStatus::Aligned,
-                                true,
-                                offsetMilliseconds,
-                                confidence,
-                                false,
-                                0.0,
-                                detail);
-}
-
 bool MultiAudioInputModel::startAlignmentAnalysis()
 {
     if (!isConfigurationValid()) {

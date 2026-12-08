@@ -62,10 +62,7 @@ public:
         DriftColumn,
         ConfidenceColumn,
         StatusColumn,
-        ColumnCount,
-
-        MicrophoneAliasColumn = AliasColumn,
-        AlignmentOffsetColumn = OffsetColumn
+        ColumnCount
     };
 
     enum Role
@@ -84,11 +81,7 @@ public:
         HasDriftRole,
         DriftPpmRole,
         AlignmentStatusRole,
-        AlignmentDetailRole,
-
-        DurationMillisecondsRole = DurationRole,
-        AlignmentOffsetMillisecondsRole = AlignmentOffsetRole,
-        IsReferenceRole = ReferenceRole
+        AlignmentDetailRole
     };
 
     explicit MultiAudioInputModel(QObject *parent = nullptr);
@@ -136,10 +129,6 @@ public:
                                 qint64 durationMilliseconds);
     bool setInspectionFailed(const QString &path, const QString &detail);
 
-    bool setAlignmentResult(const QString &path,
-                            qint64 offsetMilliseconds,
-                            double confidence,
-                            const QString &detail = QString());
     bool startAlignmentAnalysis();
     bool applyAlignmentResult(const QString &path,
                               MultiAudioInput::AlignmentStatus status,
