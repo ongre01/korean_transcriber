@@ -155,7 +155,7 @@ bool sameFilePath(const QString &left, const QString &right)
 #endif
 }
 
-QString userHotwordsFilePath()
+QString userDataFilePath(const QString &fileName)
 {
     QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (directory.isEmpty()) {
@@ -163,18 +163,78 @@ QString userHotwordsFilePath()
     }
     return directory.isEmpty()
         ? QString()
-        : QDir(directory).filePath(QStringLiteral("hotwords.txt"));
+        : QDir(directory).filePath(fileName);
 }
 
-QString userInitialPromptFilePath()
+// Reads a UTF-8 editor text file and drops a leading byte order mark.
+bool readEditorTextFile(const QString &filePath, QString *contents,
+                        QString *errorString)
 {
-    QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (directory.isEmpty()) {
-        directory = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QFile input(filePath);
+    if (!input.open(QIODevice::ReadOnly)) {
+        *errorString = input.errorString();
+        return false;
     }
-    return directory.isEmpty()
-        ? QString()
-        : QDir(directory).filePath(QStringLiteral("initial_prompt.txt"));
+
+    *contents = QString::fromUtf8(input.readAll());
+    if (contents->startsWith(QChar::ByteOrderMark)) {
+        contents->remove(0, 1);
+    }
+    return true;
+}
+
+// Atomically writes editor text as UTF-8 ending in a newline, creating the
+// folder first. fileLabel names the file in error messages. On success
+// *absolutePath is the cleaned absolute path that was written.
+bool writeEditorTextFile(const QString &filePath, QString contents,
+                         const QString &fileLabel, QString *absolutePath,
+                         QString *errorMessage)
+{
+    const auto fail = [errorMessage](const QString &message) {
+        if (errorMessage) {
+            *errorMessage = message;
+        }
+        return false;
+    };
+
+    if (filePath.isEmpty()) {
+        return fail(MainWindow::tr("%1 파일을 저장할 사용자 데이터 폴더를 찾을 수 없습니다.")
+                        .arg(fileLabel));
+    }
+
+    const QString cleanPath = QDir::cleanPath(QFileInfo(filePath).absoluteFilePath());
+    const QString directoryPath = QFileInfo(cleanPath).absolutePath();
+    if (!QDir().mkpath(directoryPath)) {
+        return fail(MainWindow::tr("%1 파일 폴더를 만들 수 없습니다: %2")
+                        .arg(fileLabel, QDir::toNativeSeparators(directoryPath)));
+    }
+
+    QSaveFile output(cleanPath);
+    const auto writeFailure = [&output, &fileLabel, &fail]() {
+        return fail(MainWindow::tr("%1 파일을 저장할 수 없습니다: %2")
+                        .arg(fileLabel, output.errorString()));
+    };
+    if (!output.open(QIODevice::WriteOnly)) {
+        return writeFailure();
+    }
+
+    if (!contents.isEmpty() && !contents.endsWith(QLatin1Char('\n'))) {
+        contents.append(QLatin1Char('\n'));
+    }
+    const QByteArray encodedContents = contents.toUtf8();
+    if (output.write(encodedContents) != encodedContents.size()) {
+        output.cancelWriting();
+        return writeFailure();
+    }
+    if (!output.commit()) {
+        return writeFailure();
+    }
+
+    *absolutePath = cleanPath;
+    if (errorMessage) {
+        errorMessage->clear();
+    }
+    return true;
 }
 
 BackendDevice backendDevice(const QString &name)
@@ -1904,19 +1964,16 @@ void MainWindow::loadHotwordsText()
         return;
     }
 
-    QFile input(filePath);
-    if (!input.open(QIODevice::ReadOnly)) {
+    QString contents;
+    QString readError;
+    if (!readEditorTextFile(filePath, &contents, &readError)) {
         const QString errorMessage = tr("Hotwords 파일을 불러올 수 없습니다: %1")
-                                         .arg(input.errorString());
+                                         .arg(readError);
         logError(tr("Hotwords Load Error"), errorMessage);
         ui->hotwordsStatusLabel->setText(errorMessage);
         return;
     }
 
-    QString contents = QString::fromUtf8(input.readAll());
-    if (contents.startsWith(QChar::ByteOrderMark)) {
-        contents.remove(0, 1);
-    }
     ui->hotwordsTextEdit->setPlainText(contents);
     ui->hotwordsStatusLabel->setText(tr("저장된 핫워드를 불러왔습니다."));
 }
@@ -1932,49 +1989,11 @@ bool MainWindow::saveHotwordsText(QString *errorMessage)
 
     QString filePath = m_settings.hotwordsFile.trimmed();
     if (filePath.isEmpty()) {
-        filePath = userHotwordsFilePath();
+        filePath = userDataFilePath(QStringLiteral("hotwords.txt"));
     }
-    if (filePath.isEmpty()) {
-        if (errorMessage) {
-            *errorMessage = tr("Hotwords 파일을 저장할 사용자 데이터 폴더를 찾을 수 없습니다.");
-        }
-        return false;
-    }
-
-    const QString absolutePath = QDir::cleanPath(QFileInfo(filePath).absoluteFilePath());
-    const QString directoryPath = QFileInfo(absolutePath).absolutePath();
-    if (!QDir().mkpath(directoryPath)) {
-        if (errorMessage) {
-            *errorMessage = tr("Hotwords 파일 폴더를 만들 수 없습니다: %1")
-                                .arg(QDir::toNativeSeparators(directoryPath));
-        }
-        return false;
-    }
-
-    QSaveFile output(absolutePath);
-    if (!output.open(QIODevice::WriteOnly)) {
-        if (errorMessage) {
-            *errorMessage = tr("Hotwords 파일을 저장할 수 없습니다: %1").arg(output.errorString());
-        }
-        return false;
-    }
-
-    QString contents = ui->hotwordsTextEdit->toPlainText();
-    if (!contents.isEmpty() && !contents.endsWith(QLatin1Char('\n'))) {
-        contents.append(QLatin1Char('\n'));
-    }
-    const QByteArray encodedContents = contents.toUtf8();
-    if (output.write(encodedContents) != encodedContents.size()) {
-        output.cancelWriting();
-        if (errorMessage) {
-            *errorMessage = tr("Hotwords 파일을 저장할 수 없습니다: %1").arg(output.errorString());
-        }
-        return false;
-    }
-    if (!output.commit()) {
-        if (errorMessage) {
-            *errorMessage = tr("Hotwords 파일을 저장할 수 없습니다: %1").arg(output.errorString());
-        }
+    QString absolutePath;
+    if (!writeEditorTextFile(filePath, ui->hotwordsTextEdit->toPlainText(),
+                             tr("Hotwords"), &absolutePath, errorMessage)) {
         return false;
     }
 
@@ -2000,19 +2019,16 @@ void MainWindow::loadInitialPromptText()
         return;
     }
 
-    QFile input(filePath);
-    if (!input.open(QIODevice::ReadOnly)) {
+    QString contents;
+    QString readError;
+    if (!readEditorTextFile(filePath, &contents, &readError)) {
         const QString errorMessage = tr("Initial Prompt 파일을 불러올 수 없습니다: %1")
-                                         .arg(input.errorString());
+                                         .arg(readError);
         logError(tr("Initial Prompt Load Error"), errorMessage);
         ui->initialPromptStatusLabel->setText(errorMessage);
         return;
     }
 
-    QString contents = QString::fromUtf8(input.readAll());
-    if (contents.startsWith(QChar::ByteOrderMark)) {
-        contents.remove(0, 1);
-    }
     ui->initialPromptTextEdit->setPlainText(contents);
     ui->initialPromptStatusLabel->setText(tr("저장된 초기 프롬프트를 불러왔습니다."));
 }
@@ -2031,52 +2047,11 @@ bool MainWindow::saveInitialPromptText(QString *errorMessage)
 
     QString filePath = m_settings.initialPromptFile.trimmed();
     if (filePath.isEmpty()) {
-        filePath = userInitialPromptFilePath();
+        filePath = userDataFilePath(QStringLiteral("initial_prompt.txt"));
     }
-    if (filePath.isEmpty()) {
-        if (errorMessage) {
-            *errorMessage = tr("초기 프롬프트 파일을 저장할 사용자 데이터 폴더를 찾을 수 없습니다.");
-        }
-        return false;
-    }
-
-    const QString absolutePath = QDir::cleanPath(QFileInfo(filePath).absoluteFilePath());
-    const QString directoryPath = QFileInfo(absolutePath).absolutePath();
-    if (!QDir().mkpath(directoryPath)) {
-        if (errorMessage) {
-            *errorMessage = tr("초기 프롬프트 파일 폴더를 만들 수 없습니다: %1")
-                                .arg(QDir::toNativeSeparators(directoryPath));
-        }
-        return false;
-    }
-
-    QSaveFile output(absolutePath);
-    if (!output.open(QIODevice::WriteOnly)) {
-        if (errorMessage) {
-            *errorMessage = tr("초기 프롬프트 파일을 저장할 수 없습니다: %1")
-                                .arg(output.errorString());
-        }
-        return false;
-    }
-
-    QString contents = ui->initialPromptTextEdit->toPlainText();
-    if (!contents.isEmpty() && !contents.endsWith(QLatin1Char('\n'))) {
-        contents.append(QLatin1Char('\n'));
-    }
-    const QByteArray encodedContents = contents.toUtf8();
-    if (output.write(encodedContents) != encodedContents.size()) {
-        output.cancelWriting();
-        if (errorMessage) {
-            *errorMessage = tr("초기 프롬프트 파일을 저장할 수 없습니다: %1")
-                                .arg(output.errorString());
-        }
-        return false;
-    }
-    if (!output.commit()) {
-        if (errorMessage) {
-            *errorMessage = tr("초기 프롬프트 파일을 저장할 수 없습니다: %1")
-                                .arg(output.errorString());
-        }
+    QString absolutePath;
+    if (!writeEditorTextFile(filePath, ui->initialPromptTextEdit->toPlainText(),
+                             tr("초기 프롬프트"), &absolutePath, errorMessage)) {
         return false;
     }
 
