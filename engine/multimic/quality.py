@@ -143,6 +143,57 @@ class SpeechAnalysisConfig:
         }
 
 
+# Weights of the per-window quality score.  evaluation.scoring re-scores stored
+# window features with other weights through quality_score_terms(), so this
+# module is the only place that defines the formula.
+QUALITY_WEIGHT_NAMES = (
+    "validity_weight",
+    "speech_weight",
+    "snr_weight",
+    "clipping_penalty_weight",
+    "invalid_penalty_weight",
+    "gap_penalty_weight",
+    "noise_penalty_weight",
+)
+
+
+def quality_score_terms(
+    weights,
+    *,
+    valid_ratio,
+    speech_presence_score,
+    snr_score,
+    clipping_penalty,
+    invalid_penalty,
+    gap_penalty,
+    noise_penalty,
+):
+    """Return the base score and penalty of the window quality score.
+
+    The score is ``base - penalty`` clamped to [0, 1].  ``weights`` maps every
+    name in :data:`QUALITY_WEIGHT_NAMES` to a number.  The features may be
+    floats or NumPy arrays of one shape; the arithmetic is element-wise.
+    """
+
+    positive_weight = (
+        weights["validity_weight"]
+        + weights["speech_weight"]
+        + weights["snr_weight"]
+    )
+    base = (
+        weights["validity_weight"] * valid_ratio
+        + weights["speech_weight"] * speech_presence_score
+        + weights["snr_weight"] * snr_score
+    ) / positive_weight
+    penalty = (
+        weights["clipping_penalty_weight"] * clipping_penalty
+        + weights["invalid_penalty_weight"] * invalid_penalty
+        + weights["gap_penalty_weight"] * gap_penalty
+        + weights["noise_penalty_weight"] * noise_penalty
+    )
+    return base, penalty
+
+
 @dataclass(frozen=True)
 class QualityScoringConfig:
     """Normalization thresholds and weights for channel-quality scoring.
@@ -240,15 +291,7 @@ class QualityScoringConfig:
             if value == 0.0:
                 raise ValueError(f"{name} must be greater than 0")
 
-        for name in (
-            "validity_weight",
-            "speech_weight",
-            "snr_weight",
-            "clipping_penalty_weight",
-            "invalid_penalty_weight",
-            "gap_penalty_weight",
-            "noise_penalty_weight",
-        ):
+        for name in QUALITY_WEIGHT_NAMES:
             _require_non_negative(name, getattr(self, name))
         positive_weight = float(
             self.validity_weight + self.speech_weight + self.snr_weight
@@ -307,6 +350,11 @@ class QualityScoringConfig:
             "gap_penalty_weight": float(self.gap_penalty_weight),
             "noise_penalty_weight": float(self.noise_penalty_weight),
         }
+
+    def weights(self) -> dict[str, float]:
+        """The window-score weights, keyed by :data:`QUALITY_WEIGHT_NAMES`."""
+
+        return {name: float(getattr(self, name)) for name in QUALITY_WEIGHT_NAMES}
 
 
 @dataclass(frozen=True)
@@ -1820,21 +1868,15 @@ def _score_window_input(
             diagnostic_codes=tuple(codes),
         )
 
-    positive_weight = (
-        float(config.validity_weight)
-        + float(config.speech_weight)
-        + float(config.snr_weight)
-    )
-    base_score = (
-        float(config.validity_weight) * valid_ratio
-        + float(config.speech_weight) * speech_presence_score
-        + float(config.snr_weight) * (snr_score or 0.0)
-    ) / positive_weight
-    penalty_score = (
-        float(config.clipping_penalty_weight) * clipping_penalty
-        + float(config.invalid_penalty_weight) * invalid_penalty
-        + float(config.gap_penalty_weight) * gap_penalty
-        + float(config.noise_penalty_weight) * noise_penalty
+    base_score, penalty_score = quality_score_terms(
+        config.weights(),
+        valid_ratio=valid_ratio,
+        speech_presence_score=speech_presence_score,
+        snr_score=snr_score or 0.0,
+        clipping_penalty=clipping_penalty,
+        invalid_penalty=invalid_penalty,
+        gap_penalty=gap_penalty,
+        noise_penalty=noise_penalty,
     )
     score = _clamp_unit(base_score - penalty_score)
     confidence = valid_ratio * (
@@ -2262,6 +2304,7 @@ def analyze_speech_candidates(
 
 
 __all__ = [
+    "QUALITY_WEIGHT_NAMES",
     "ChannelQualityReport",
     "InputQualityScore",
     "InputQualitySummary",
@@ -2280,5 +2323,6 @@ __all__ = [
     "analyze_prepared_quality",
     "analyze_prepared_speech",
     "analyze_speech_candidates",
+    "quality_score_terms",
     "score_aligned_quality",
 ]

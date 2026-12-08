@@ -17,6 +17,8 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from multimic.quality import QUALITY_WEIGHT_NAMES, quality_score_terms
+
 from .metrics import (
     CORRECT,
     SUBSTITUTION,
@@ -47,15 +49,7 @@ WEIGHT_GRID: dict[str, tuple[float, ...]] = {
     "clipping_penalty_weight": (0.35, 0.65, 1.0),
     "noise_penalty_weight": (0.0, 0.35, 0.7),
 }
-WEIGHT_NAMES = (
-    "validity_weight",
-    "speech_weight",
-    "snr_weight",
-    "clipping_penalty_weight",
-    "invalid_penalty_weight",
-    "gap_penalty_weight",
-    "noise_penalty_weight",
-)
+WEIGHT_NAMES = QUALITY_WEIGHT_NAMES
 CALIBRATION_MIN_LABELED = 30
 CALIBRATION_MIN_GAIN = 0.02
 
@@ -745,17 +739,15 @@ def diagnose(
 def _window_scores(features: Mapping[str, np.ndarray], weights: Mapping[str, float]) -> np.ndarray:
     """``quality.py``'s window score for every window and input at once."""
 
-    positive = weights["validity_weight"] + weights["speech_weight"] + weights["snr_weight"]
-    base = (
-        weights["validity_weight"] * features["valid_ratio"]
-        + weights["speech_weight"] * features["speech_presence_score"]
-        + weights["snr_weight"] * features["snr_score"]
-    ) / positive
-    penalty = (
-        weights["clipping_penalty_weight"] * features["clipping_penalty"]
-        + weights["invalid_penalty_weight"] * features["invalid_penalty"]
-        + weights["gap_penalty_weight"] * features["gap_penalty"]
-        + weights["noise_penalty_weight"] * features["noise_penalty"]
+    base, penalty = quality_score_terms(
+        weights,
+        valid_ratio=features["valid_ratio"],
+        speech_presence_score=features["speech_presence_score"],
+        snr_score=features["snr_score"],
+        clipping_penalty=features["clipping_penalty"],
+        invalid_penalty=features["invalid_penalty"],
+        gap_penalty=features["gap_penalty"],
+        noise_penalty=features["noise_penalty"],
     )
     return np.clip(base - penalty, 0.0, 1.0)
 
