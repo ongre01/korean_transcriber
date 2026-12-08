@@ -13,9 +13,10 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 import math
 from numbers import Real
-import operator
 from typing import Iterable, Sequence
 
+from ._validation import index as _sample_index
+from ._validation import overlap_samples as _overlap_samples
 from .quality import (
     ChannelQualityReport,
     InputQualityScore,
@@ -94,15 +95,6 @@ def _unit_interval(name: str, value: object) -> float:
     if result < 0.0 or result > 1.0:
         raise ValueError(f"{name} must be between 0 and 1")
     return result
-
-
-def _sample_index(name: str, value: object) -> int:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be an integer")
-    try:
-        return operator.index(value)
-    except TypeError as exc:
-        raise ValueError(f"{name} must be an integer") from exc
 
 
 def _unique_reasons(values: Iterable[str]) -> tuple[str, ...]:
@@ -458,21 +450,6 @@ class _Proposal:
     input_index: int
     score: float | None
     used_fallback: bool
-
-
-def _overlap_samples(
-    regions: Sequence[SpeechRegion],
-    start_sample: int,
-    end_sample: int,
-) -> int:
-    return sum(
-        max(
-            0,
-            min(end_sample, region.end_sample)
-            - max(start_sample, region.start_sample),
-        )
-        for region in regions
-    )
 
 
 def _contains_sample(regions: Sequence[SpeechRegion], sample: int) -> bool:

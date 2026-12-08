@@ -19,11 +19,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from numbers import Real
-import operator
 from typing import Iterable, Sequence
 
 import numpy as np
 
+from ._validation import index as _index
+from ._validation import overlap_samples as _overlap_samples
+from ._validation import require_integer_at_least as _require_integer_at_least
 from .align import MultiAudioAlignment
 from .pipeline import (
     AnalysisSignal,
@@ -898,20 +900,6 @@ def _require_unit_interval(name: str, value: object) -> float:
     return result
 
 
-def _require_integer_at_least(name: str, value: object, minimum: int) -> int:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be an integer at least {minimum}")
-    try:
-        result = operator.index(value)
-    except TypeError as exc:
-        raise ValueError(
-            f"{name} must be an integer at least {minimum}"
-        ) from exc
-    if result < minimum:
-        raise ValueError(f"{name} must be an integer at least {minimum}")
-    return result
-
-
 def _seconds_to_samples(
     name: str,
     seconds: object,
@@ -942,30 +930,6 @@ def _validate_config_sample_scale(
         "noise_min_region_duration",
     ):
         _seconds_to_samples(name, getattr(config, name), sample_rate)
-
-
-def _index(name: str, value: object) -> int:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be an integer")
-    try:
-        return operator.index(value)
-    except TypeError as exc:
-        raise ValueError(f"{name} must be an integer") from exc
-
-
-def _overlap_samples(
-    regions: Iterable[SpeechRegion],
-    start_sample: int,
-    end_sample: int,
-) -> int:
-    return sum(
-        max(
-            0,
-            min(end_sample, region.end_sample)
-            - max(start_sample, region.start_sample),
-        )
-        for region in regions
-    )
 
 
 def _overlaps(

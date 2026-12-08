@@ -23,10 +23,12 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import math
 from numbers import Real
-import operator
 from typing import Protocol, Sequence
 
 import numpy as np
+
+from ._validation import index as _index
+from ._validation import require_integer_at_least as _require_integer_at_least
 
 
 class AnalysisSignalLike(Protocol):
@@ -513,26 +515,6 @@ def _require_unit_interval(name: str, value: float) -> None:
         raise ValueError(f"{name} must be a finite number in [0, 1]") from exc
     if not math.isfinite(number) or not 0.0 <= number <= 1.0:
         raise ValueError(f"{name} must be a finite number in [0, 1]")
-
-
-def _require_integer_at_least(name: str, value: int, minimum: int) -> None:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be an integer at least {minimum}")
-    try:
-        integer = operator.index(value)
-    except TypeError as exc:
-        raise ValueError(f"{name} must be an integer at least {minimum}") from exc
-    if integer < minimum:
-        raise ValueError(f"{name} must be an integer at least {minimum}")
-
-
-def _index(name: str, value: int) -> int:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be an integer")
-    try:
-        return operator.index(value)
-    except TypeError as exc:
-        raise ValueError(f"{name} must be an integer") from exc
 
 
 def _coerce_signal(signal: AnalysisSignalLike, name: str) -> _SignalView:
